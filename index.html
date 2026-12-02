@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>预估 LTV 增量回测说明</title>
+<style>
+  :root{
+    --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --bg:#f4f6fb; --card:#ffffff;
+    --blue:#2563eb; --green:#16a34a; --red:#dc2626; --amber:#d97706; --slate:#94a3b8;
+    --shadow:0 10px 30px rgba(15,23,42,.06);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    line-height:1.65; -webkit-font-smoothing:antialiased;
+  }
+  .hero{
+    background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#2563eb 100%);
+    color:#fff; padding:56px 24px 48px;
+  }
+  .hero-inner{max-width:1120px;margin:0 auto}
+  .eyebrow{font-size:13px;letter-spacing:.14em;text-transform:uppercase;opacity:.72;margin-bottom:10px}
+  h1{margin:0 0 12px;font-size:34px;line-height:1.25;font-weight:700}
+  .hero p{margin:0;max-width:820px;color:#dbeafe;font-size:15px}
+  .hero-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
+  .hero-stat{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:14px 16px}
+  .hero-stat .v{font-size:25px;font-weight:750;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .hero-stat .k{font-size:12px;color:#bfdbfe;margin-top:5px}
+  @media(max-width:900px){.hero-stats{grid-template-columns:repeat(2,1fr)}}
+  .chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+  .chip{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:999px;
+    padding:6px 14px;font-size:13px;color:#eff6ff}
+  main{max-width:1120px;margin:0 auto;padding:8px 24px 64px}
+  section{margin-top:34px}
+  .section-head{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
+  .section-num{font-size:13px;font-weight:700;color:var(--blue);letter-spacing:.08em}
+  h2{font-size:22px;margin:0;font-weight:700}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px}
+  .grid{display:grid;gap:16px}
+  .grid-2{grid-template-columns:1fr 1fr}
+  .grid-3{grid-template-columns:repeat(3,1fr)}
+  .grid-lab{grid-template-columns:1.45fr 1fr}
+  @media(max-width:900px){.grid-2,.grid-3,.grid-lab{grid-template-columns:1fr}}
+  h3{font-size:15px;margin:0 0 10px;font-weight:650}
+  .hint{font-size:13px;color:var(--muted);margin:8px 0 0}
+  .flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:10px}
+  .flow-step{flex:1 1 150px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 14px 12px;position:relative;min-width:140px}
+  .flow-step .n{font-size:11px;font-weight:700;color:var(--blue);letter-spacing:.06em}
+  .flow-step .t{font-weight:650;font-size:14px;margin:2px 0 4px}
+  .flow-step .d{font-size:12px;color:var(--muted);line-height:1.5}
+  .flow-arrow{display:flex;align-items:center;color:#94a3b8;font-size:20px;flex:0 0 auto}
+  @media(max-width:900px){.flow-arrow{display:none}}
+  .banner{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:14px 16px;font-size:13.5px;color:#78350f;margin-bottom:16px}
+  .banner strong{color:#92400e}
+  .lab-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px}
+  .preset{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;
+    padding:6px 14px;font-size:13px;cursor:pointer;transition:.15s}
+  .preset:hover{border-color:#93c5fd;background:#eff6ff}
+  .preset.active{background:var(--blue);border-color:var(--blue);color:#fff}
+  .slider-row{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
+  .slider-row input[type=range]{flex:1;accent-color:var(--blue)}
+  .slider-val{font-variant-numeric:tabular-nums;font-weight:700;color:var(--blue);min-width:52px}
+  .chart{display:flex;align-items:flex-end;gap:4px;height:150px;padding:8px 6px 0;
+    border-bottom:1px solid var(--line);position:relative}
+  .hour{flex:1;height:100%;display:flex;flex-direction:column;position:relative}
+  .hour .bars{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:2px;
+    border-radius:4px 4px 0 0;position:relative;z-index:1}
+  .hour.post .bars{background:rgba(37,99,235,.07)}
+  .hour.trigger .bars{box-shadow:inset 0 0 0 2px rgba(37,99,235,.55);border-radius:4px}
+  .bar{width:42%;border-radius:3px 3px 0 0;min-height:0}
+  .bar.cost{background:#cbd5e1}
+  .bar.d0{background:var(--green)}
+  .hlabels{display:flex;gap:4px;padding:4px 6px 0}
+  .hlabel{flex:1;text-align:center;font-size:10px;color:var(--muted);height:14px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--muted);margin-top:10px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .legend .c-cost{background:#cbd5e1}.legend .c-d0{background:var(--green)}.legend .c-post{background:rgba(37,99,235,.15)}
+  .dchart{position:relative;height:140px;display:flex;gap:3px;padding:4px 0}
+  .dchart .zero{position:absolute;left:0;right:0;top:50%;border-top:1px dashed #cbd5e1;z-index:0}
+  .dcell{flex:1;position:relative;z-index:1;border-radius:4px}
+  .dcell.active{background:rgba(37,99,235,.08);box-shadow:inset 0 0 0 1.5px rgba(37,99,235,.5)}
+  .dbar{position:absolute;left:18%;width:64%;border-radius:3px}
+  .dbar.pos{background:var(--green);bottom:50%}
+  .dbar.neg{background:var(--red);top:50%}
+  .dbar.hot{outline:2px solid #0f172a;outline-offset:1px}
+  .stat-list{display:grid;gap:0}
+  .stat{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+  .stat:last-child{border-bottom:none}
+  .stat .k{color:var(--muted)}
+  .stat .v{font-variant-numeric:tabular-nums;font-weight:650}
+  .kill-box{margin-top:14px;border-radius:12px;padding:14px 16px;background:#f8fafc;border:1px solid var(--line)}
+  .kill-box .label{font-size:12px;color:var(--muted)}
+  .kill-box .big{font-size:30px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.2}
+  .kill-box.win{background:#f0fdf4;border-color:#bbf7d0}
+  .kill-box.win .big{color:var(--green)}
+  .kill-box.lose{background:#fef2f2;border-color:#fecaca}
+  .kill-box.lose .big{color:var(--red)}
+  .verdict{margin-top:8px;font-size:13px;font-weight:600}
+  .compare{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .compare .col{flex:1;min-width:220px;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .compare .col.after{border-color:#93c5fd;background:#eff6ff}
+  .compare .tag{font-size:12px;color:var(--muted);font-weight:600}
+  .compare .num{font-size:28px;font-weight:750;font-variant-numeric:tabular-nums;margin:4px 0 6px}
+  .compare .meta{font-size:12.5px;color:var(--muted)}
+  .compare .arrow{font-size:24px;color:#94a3b8}
+  .delta{font-size:20px;font-weight:750;color:var(--green)}
+  .bars-wrap{display:grid;gap:10px;margin-top:6px}
+  .hbar{display:grid;grid-template-columns:150px 1fr 90px;align-items:center;gap:10px;font-size:13px}
+  .hbar .track{background:#f1f5f9;border-radius:8px;height:22px;overflow:hidden}
+  .hbar .fill{height:100%;background:linear-gradient(90deg,#86efac,#16a34a);border-radius:8px}
+  .hbar .val{text-align:right;font-variant-numeric:tabular-nums;font-weight:650;color:var(--green)}
+  .hbar .lab{color:#334155}
+  .table-wrap{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:14px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  thead th{position:sticky;top:0;background:#f8fafc;color:#475569;font-weight:650;text-align:right;
+    padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
+  thead th:first-child{text-align:left}
+  tbody td{padding:8px 10px;border-bottom:1px solid #f1f5f9;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  tbody td:first-child{text-align:left;color:#334155;font-variant-numeric:normal}
+  tbody tr:last-child td{border-bottom:none}
+  td.pos{color:var(--green);font-weight:650}
+  td.neg{color:var(--red);font-weight:650}
+  .auc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  @media(max-width:900px){.auc-grid{grid-template-columns:repeat(2,1fr)}}
+  .auc-card{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:14px}
+  .auc-card .t{font-size:12px;color:var(--muted)}
+  .auc-card .v{font-size:24px;font-weight:750;font-variant-numeric:tabular-nums;margin:2px 0 8px}
+  .auc-card .track{height:8px;background:#e2e8f0;border-radius:6px;overflow:hidden}
+  .auc-card .fill{height:100%;border-radius:6px;background:var(--blue)}
+  .auc-card.weak .fill{background:var(--amber)}
+  .qgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:900px){.qgrid{grid-template-columns:1fr}}
+  .qchart{display:flex;align-items:flex-end;gap:10px;height:150px;padding-top:8px}
+  .qcol{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px}
+  .qcol .qbar{width:64%;border-radius:6px 6px 0 0;background:#fdba74;min-height:2px}
+  .qcol.good .qbar{background:#86efac}
+  .qcol .qv{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+  .qcol .ql{font-size:11px;color:var(--muted)}
+  .qaxis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:6px}
+  .caveat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  @media(max-width:900px){.caveat-grid{grid-template-columns:1fr}}
+  .caveat{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fff}
+  .caveat .t{font-weight:650;font-size:13.5px;margin-bottom:4px}
+  .caveat .d{font-size:12.5px;color:var(--muted)}
+  .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:11.5px;font-weight:650}
+  .pill.green{background:#dcfce7;color:#166534}.pill.red{background:#fee2e2;color:#991b1b}
+  .pill.blue{background:#dbeafe;color:#1e40af}.pill.amber{background:#fef3c7;color:#92400e}
+  footer{max-width:1120px;margin:0 auto;padding:0 24px 48px;color:var(--muted);font-size:12.5px}
+  footer code{background:#e2e8f0;border-radius:5px;padding:1px 6px;color:#334155}
+  .muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">控损简单规则 · 回测结论</div>
+    <h1>预估 LTV 能让结算收益提升 31.6%</h1>
+    <p>在现有「消耗累计&gt;20 且 ROI累计&lt;0.4」规则上只追加一个 AND 条件「预估LTV ROI累计&lt;1.0」，按 D0 结算口径，PnL 从 25,548 提升到 33,627；触发量更少，误杀率更低。</p>
+    <div class="hero-stats">
+      <div class="hero-stat"><div class="v">+8,078</div><div class="k">增量 PnL（D0 结算）</div></div>
+      <div class="hero-stat"><div class="v">+31.6%</div><div class="k">结算收益提升</div></div>
+      <div class="hero-stat"><div class="v">10.8% → 10.1%</div><div class="k">误杀率下降</div></div>
+      <div class="hero-stat"><div class="v">81,415 → 63,635</div><div class="k">触发量减少</div></div>
+    </div>
+    <div class="chips">
+      <span class="chip">1,337,503 个 campaign</span>
+      <span class="chip">13.8M 行小时数据</span>
+      <span class="chip">10 天窗口</span>
+      <span class="chip">盈亏线 ROI = 0.4</span>
+    </div>
+  </div>
+</header>
+<main>
+  <section id="flow">
+    <div class="section-head"><span class="section-num">01</span><h2>回测流水线</h2></div>
+    <p class="sub">从原始小时明细到一条规则的 PnL，回测按下面的顺序逐小时回放。</p>
+    <div class="flow">
+      <div class="flow-step"><div class="n">STEP 1</div><div class="t">小时明细</div><div class="d">campaign × 小时：消耗、D0 营收、预估 LTV、激活、展示</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step"><div class="n">STEP 2</div><div class="t">计算指标</div><div class="d">累计 / 自然日累计 / 近 6 小时的 ROI、预估LTV ROI、CPI</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step"><div class="n">STEP 3</div><div class="t">规则判断</div><div class="d">指标 + 统计范围 + 运算符 + 阈值，AND / OR 组合</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step"><div class="n">STEP 4</div><div class="t">首次触发</div><div class="d">规则第一次全部满足 → 关停计划，只计一次</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step"><div class="n">STEP 5</div><div class="t">触发后窗口</div><div class="d">严格从下一小时起算，触发小时的消耗已发生</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step"><div class="n">STEP 6</div><div class="t">关停收益</div><div class="d">0.4 × 触发后消耗 − 触发后 D0 营收</div></div>
+    </div>
+  </section>
+
+  <section id="pnl-lab">
+    <div class="section-head"><span class="section-num">02</span><h2>PnL 定义与一个例子</h2></div>
+    <p class="sub">拖动时间轴，看同一支广告在不同小时关停，收益如何从正变负。</p>
+    <div class="grid grid-lab">
+      <div class="card">
+        <h3>一支广告的小时消耗与 D0 营收</h3>
+        <div class="lab-controls">
+          <button class="preset active" id="preset7" data-t="7">t=7（规则首次触发）</button>
+          <button class="preset" id="preset18" data-t="18">t=18（等出单后再关）</button>
+        </div>
+        <div class="slider-row">
+          <span class="muted" style="font-size:12.5px">决策小时</span>
+          <input type="range" id="triggerSlider" min="1" max="23" step="1" value="7" aria-label="决策小时">
+          <span class="slider-val" id="sliderVal">t=7</span>
+        </div>
+        <div class="chart" id="hourlyChart"></div>
+        <div class="hlabels" id="hourlyLabels"></div>
+        <div class="legend">
+          <span><i class="c-cost"></i>消耗</span>
+          <span><i class="c-d0"></i>D0 营收</span>
+          <span><i class="c-post"></i>蓝底 = 触发后窗口（计入 PnL）</span>
+        </div>
+        <h3 style="margin-top:22px">如果在这一小时关停，关停收益是多少</h3>
+        <div class="dchart" id="decisionChart"><div class="zero"></div></div>
+        <div class="legend">
+          <span><i style="background:var(--green)"></i>正值 = 关对了（继续投会亏）</span>
+          <span><i style="background:var(--red)"></i>负值 = 错杀（继续投会赚）</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>计算过程</h3>
+        <div class="stat-list">
+          <div class="stat"><span class="k">决策点</span><span class="v" id="statTrigger">t = 7</span></div>
+          <div class="stat"><span class="k">累计消耗 / 累计 D0</span><span class="v" id="statCum">11.00 / 0.00</span></div>
+          <div class="stat"><span class="k">触发时累计 ROI</span><span class="v" id="statRoi">0.00</span></div>
+          <div class="stat"><span class="k">触发后消耗</span><span class="v" id="statPostCost">15.00</span></div>
+          <div class="stat"><span class="k">触发后 D0 营收</span><span class="v" id="statPostD0">8.00</span></div>
+          <div class="stat"><span class="k">盈亏线 × 触发后消耗</span><span class="v" id="statBreak">6.00</span></div>
+          <div class="stat"><span class="k">继续投放的利润</span><span class="v" id="statContinue">+2.00</span></div>
+        </div>
+        <div class="kill-box lose" id="killBox">
+          <div class="label">关停收益 = 0.4 × 触发后消耗 − 触发后 D0 营收</div>
+          <div class="big" id="killValue">−2.00</div>
+          <div class="verdict" id="verdict">错杀了：继续投还能赚 2.00 元</div>
+        </div>
+        <p class="hint">同一支广告、同一个规则：t=7 时未来还有 8 元 D0 营收没到账，关掉就是错杀；等到 t=18，钱已经到账，继续投只剩 4 元消耗、没有收入，关掉才对。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="matched">
+    <div class="section-head"><span class="section-num">03</span><h2>怎么比才公平：同规则同参数配对</h2></div>
+    <p class="sub">不同触发量的规则不能直接比 PnL。这里固定规则和全部参数，只追加一个 AND 条件「预估LTV ROI &lt; r」。</p>
+    <div class="card">
+      <h3>示例：消耗累计&gt;20 且 ROI累计&lt;0.4</h3>
+      <div class="compare">
+        <div class="col">
+          <div class="tag">基线规则</div>
+          <div class="num" id="basePnl">+25,548</div>
+          <div class="meta">触发 81,415 · 触发率 6.1% · 误杀率 10.8%</div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="col after">
+          <div class="tag">只追加：预估LTV ROI累计 &lt; 1.0</div>
+          <div class="num" id="augPnl">+33,627</div>
+          <div class="meta">触发 63,635 · 触发率 4.8% · 误杀率 10.1%</div>
+        </div>
+        <div class="col" style="flex:0 0 auto;min-width:auto;border:none;background:transparent;padding:0">
+          <div class="delta" id="pairDelta">+8,078</div>
+          <div class="meta">+31.6%<br>触发更少、误杀更低</div>
+        </div>
+      </div>
+      <h3 style="margin-top:24px">消耗累计&gt;20 档：ROI 阈值越松，LTV 的增量越大</h3>
+      <div class="bars-wrap" id="deltaBars"></div>
+      <p class="hint">增量 = 加 LTV 后的 PnL − 同一基线参数的 PnL；每个配对的 LTV 阈值取该行内最优。</p>
+      <div class="table-wrap">
+        <table id="pairTable">
+          <thead><tr><th>基线参数</th><th>LTV 阈值</th><th>基线 PnL</th><th>加 LTV 后 PnL</th><th>增量</th><th>基线触发</th><th>加后触发</th><th>基线误杀</th><th>加后误杀</th></tr></thead>
+          <tbody>
+            <tr><td>消耗&gt;5 且 ROI&lt;0.6</td><td>0.6</td><td>−2,398</td><td>66,699</td><td class="pos">+69,097</td><td>351,942</td><td>247,213</td><td>19.6%</td><td>17.7%</td></tr>
+            <tr><td>消耗&gt;5 且 ROI&lt;0.5</td><td>0.6</td><td>21,228</td><td>69,016</td><td class="pos">+47,788</td><td>338,831</td><td>242,757</td><td>19.1%</td><td>17.5%</td></tr>
+            <tr><td>消耗&gt;5 且 ROI&lt;0.4</td><td>0.6</td><td>49,919</td><td>71,975</td><td class="pos">+22,056</td><td>311,489</td><td>234,209</td><td>18.5%</td><td>17.4%</td></tr>
+            <tr><td>消耗&gt;5 且 ROI&lt;0.3</td><td>0.8</td><td>56,001</td><td>72,145</td><td class="pos">+16,143</td><td>286,192</td><td>239,242</td><td>18.4%</td><td>17.6%</td></tr>
+            <tr><td>消耗&gt;5 且 ROI&lt;0.2</td><td>0.8</td><td>57,085</td><td>69,903</td><td class="pos">+12,818</td><td>272,356</td><td>230,080</td><td>18.4%</td><td>17.6%</td></tr>
+            <tr><td>消耗&gt;20 且 ROI&lt;0.6</td><td>0.6</td><td>−22,223</td><td>27,603</td><td class="pos">+49,826</td><td>129,124</td><td>60,719</td><td>15.5%</td><td>11.5%</td></tr>
+            <tr><td>消耗&gt;20 且 ROI&lt;0.5</td><td>0.8</td><td>552</td><td>29,134</td><td class="pos">+28,582</td><td>111,895</td><td>71,201</td><td>13.4%</td><td>11.6%</td></tr>
+            <tr><td>消耗&gt;20 且 ROI&lt;0.4</td><td>1.0</td><td>25,548</td><td>33,627</td><td class="pos">+8,078</td><td>81,415</td><td>63,635</td><td>10.8%</td><td>10.1%</td></tr>
+            <tr><td>消耗&gt;20 且 ROI&lt;0.3</td><td>1.2</td><td>28,613</td><td>31,560</td><td class="pos">+2,947</td><td>62,079</td><td>53,348</td><td>9.5%</td><td>9.1%</td></tr>
+            <tr><td>消耗&gt;20 且 ROI&lt;0.2</td><td>0.8</td><td>24,869</td><td>26,744</td><td class="pos">+1,874</td><td>53,635</td><td>40,493</td><td>8.9%</td><td>8.2%</td></tr>
+            <tr><td>消耗&gt;50 且 ROI&lt;0.6</td><td>0.6</td><td>−18,284</td><td>22,838</td><td class="pos">+41,122</td><td>31,514</td><td>8,683</td><td>24.8%</td><td>19.9%</td></tr>
+            <tr><td>消耗&gt;50 且 ROI&lt;0.5</td><td>0.8</td><td>−973</td><td>23,108</td><td class="pos">+24,081</td><td>22,611</td><td>11,621</td><td>21.5%</td><td>19.7%</td></tr>
+            <tr><td>消耗&gt;50 且 ROI&lt;0.4</td><td>1.0</td><td>17,836</td><td>27,286</td><td class="pos">+9,450</td><td>10,385</td><td>7,563</td><td>17.2%</td><td>16.5%</td></tr>
+            <tr><td>消耗&gt;50 且 ROI&lt;0.3</td><td>1.2</td><td>22,256</td><td>23,790</td><td class="pos">+1,534</td><td>4,317</td><td>3,705</td><td>16.5%</td><td>16.2%</td></tr>
+            <tr><td>消耗&gt;50 且 ROI&lt;0.2</td><td>0.8</td><td>18,307</td><td>18,625</td><td class="pos">+318</td><td>1,998</td><td>1,412</td><td>16.5%</td><td>15.4%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">全量数据 15/15 组合为正；中位增量 +16,143。剔除首日存量广告后中位 +5,842，12/15 为正。OR 叠加（LTV 低也关停）15 组中 13 组为负，不采用。</p>
+    </div>
+  </section>
+
+  <section id="mechanism">
+    <div class="section-head"><span class="section-num">04</span><h2>为什么有效：LTV 的识别力</h2></div>
+    <p class="sub">LTV 不是独立的价值来源，它的作用是在「D0 已经判差」的集合里再筛掉一部分错杀。</p>
+    <div class="auc-grid">
+      <div class="auc-card"><div class="t">质量识别 AUC · 预估LTV ROI</div><div class="v" id="aucLtv">0.613</div><div class="track"><div class="fill" style="width:57%"></div></div></div>
+      <div class="auc-card"><div class="t">质量识别 AUC · D0 ROI</div><div class="v">0.668</div><div class="track"><div class="fill" style="width:67%"></div></div></div>
+      <div class="auc-card"><div class="t">LTV + D0 等权组合</div><div class="v">0.661</div><div class="track"><div class="fill" style="width:64%"></div></div></div>
+      <div class="auc-card weak"><div class="t">控制 D0 后的残余 AUC</div><div class="v">0.534</div><div class="track"><div class="fill" style="width:7%"></div></div></div>
+    </div>
+    <p class="hint">AUC 0.5 等于随机，1 等于完美。质量标签 = 在累计消耗首次达到 20 元后继续投放，直到结束仍不亏的广告（占 20.1%）。LTV 的 AUC 0.613 适中，但控制 D0 后只剩 0.534，说明它与 D0 高度重叠。</p>
+    <div class="qgrid" style="margin-top:16px">
+      <div class="card">
+        <h3>关停集内：LTV 越高，越可能是错杀</h3>
+        <p class="hint" style="margin-top:0">规则「消耗&gt;20 且 ROI&lt;0.5」的 111,895 个触发，按 LTV 五分位统计误杀率。</p>
+        <div class="qchart" id="wrongQuintiles"></div>
+        <div class="qaxis"><span>Q1 LTV 低</span><span>Q5 LTV 高</span></div>
+      </div>
+      <div class="card">
+        <h3>全体广告：LTV 越高，未来质量越好</h3>
+        <p class="hint" style="margin-top:0">累计消耗首次达到 20 元且之后仍有投放的 149,036 个广告，按 LTV 五分位统计「继续投不亏」的占比。</p>
+        <div class="qchart" id="qualityQuintiles"></div>
+        <div class="qaxis"><span>Q1 LTV 低</span><span>Q5 LTV 高</span></div>
+      </div>
+    </div>
+    <p class="hint">所以正确的用法是：先用 D0 ROI 判差，再用 LTV 做第二道过滤；LTV 阈值随 ROI 放宽而收紧（ROI&lt;0.6 配 LTV&lt;0.6，ROI&lt;0.3 配 LTV&lt;1.2）。</p>
+  </section>
+
+  <section id="caveats">
+    <div class="section-head"><span class="section-num">05</span><h2>风险与限制</h2></div>
+    <div class="caveat-grid">
+      <div class="caveat"><div class="t">前视风险（最大）</div><div class="d">回测假设每个转化的 ltv_sum 在归因小时已可知。若导出表是事后修正的最新估值，LTV 相关增量会被高估，上线前须用转化时快照复验。</div></div>
+      <div class="caveat"><div class="t">样本内阈值</div><div class="d">每对配对的 LTV 阈值是在同一份 10 天数据上选的。稳健样本中位增量仍为正（+5,842），但最优参数处从 +12,818 收窄到 +4,163。</div></div>
+      <div class="caveat"><div class="t">近似与简化</div><div class="d">近 6 小时窗口按行滚动，未把缺失小时补零；规则模型不含执行延迟、预算调整、迟到回传重算和智能控损判定。</div></div>
+      <div class="caveat"><div class="t">收益量级</div><div class="d">推荐配置 PnL +33,627，约等于 10 天总消耗的 0.27%。价值主要体现在同操作量下更低的误杀率和更少的触发量。触发小时按完全不可节省处理，口径偏保守。</div></div>
+    </div>
+  </section>
+</main>
+<footer>
+  <p>数据：ns_app campaign-rev，2026-11-20 ~ 11-29。脚本：<code>run_simple_rule_backtest.py</code>。明细：<code>outputs/simple_rule_backtest_results.csv</code>。完整报告：<code>outputs/ltv_matched_report.md</code>。</p>
+  <p>结算口径：关停收益 = 0.4 × 触发后消耗 − 触发后 D0 营收；触发后窗口严格从触发小时的下一小时起算。</p>
+</footer>
+<script>
+(function(){
+  "use strict";
+  window.__errors = [];
+  window.addEventListener("error", function(e){ window.__errors.push(String(e.message)); });
+
+  var cost = [2,2,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0.5,0.5,0.5,0.5];
+  var d0   = [0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,6,0,0,0,0,0,0];
+  var N = cost.length;
+  var MAXV = 6.5;
+  var state = { t: 7 };
+  window.btState = state;
+
+  function fmt(v, digits){
+    digits = digits == null ? 2 : digits;
+    var s = Math.abs(v).toFixed(digits);
+    return (v < 0 ? "−" : "+") + s;
+  }
+  function fmtPlain(v, digits){
+    digits = digits == null ? 2 : digits;
+    return (v < 0 ? "−" : "") + Math.abs(v).toFixed(digits);
+  }
+  function fmtInt(v){
+    return (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("en-US");
+  }
+  function postSums(t){
+    var cc=0, cd=0, pc=0, pd=0;
+    for (var i=0; i<N; i++){
+      if (i < t){ cc += cost[i]; cd += d0[i]; }
+      else { pc += cost[i]; pd += d0[i]; }
+    }
+    return { cc: cc, cd: cd, pc: pc, pd: pd };
+  }
+
+  var hourChart = document.getElementById("hourlyChart");
+  var hourLabels = document.getElementById("hourlyLabels");
+  var hoursHtml = "";
+  var labelsHtml = "";
+  for (var i=0; i<N; i++){
+    var hc = (cost[i] / MAXV * 100).toFixed(1);
+    var hd = (d0[i] / MAXV * 100).toFixed(1);
+    hoursHtml += '<div class="hour" data-hour="' + (i+1) + '">' +
+      '<div class="bars">' +
+        '<div class="bar cost" style="height:' + hc + '%"></div>' +
+        '<div class="bar d0" style="height:' + hd + '%"></div>' +
+      '</div></div>';
+    labelsHtml += '<div class="hlabel">' + (((i+1) % 4 === 0) ? (i+1) : "") + "</div>";
+  }
+  hourChart.innerHTML = hoursHtml;
+  hourLabels.innerHTML = labelsHtml;
+
+  var decisionChart = document.getElementById("decisionChart");
+  var decisions = [];
+  var maxAbs = 0.0001;
+  for (var t=1; t<N; t++){
+    var s = postSums(t);
+    var v = -(s.pd - 0.4 * s.pc);
+    decisions.push({ t: t, v: v });
+    if (Math.abs(v) > maxAbs) maxAbs = Math.abs(v);
+  }
+  var dHtml = '<div class="zero"></div>';
+  decisions.forEach(function(d){
+    var h = (Math.abs(d.v) / maxAbs * 46).toFixed(1);
+    var cls = d.v >= 0 ? "pos" : "neg";
+    var style = d.v >= 0 ? ("bottom:50%;height:" + h + "%") : ("top:50%;height:" + h + "%");
+    dHtml += '<div class="dcell" data-t="' + d.t + '"><div class="dbar ' + cls + '" style="' + style + '"></div></div>';
+  });
+  decisionChart.innerHTML = dHtml;
+
+  function setTrigger(t){
+    t = Math.max(1, Math.min(N-1, t));
+    state.t = t;
+    var s = postSums(t);
+    var cont = s.pd - 0.4 * s.pc;
+    var kill = -cont;
+    var roi = s.cc > 0 ? s.cd / s.cc : 0;
+
+    document.getElementById("triggerSlider").value = String(t);
+    document.getElementById("sliderVal").textContent = "t=" + t;
+    document.getElementById("statTrigger").textContent = "t = " + t;
+    document.getElementById("statCum").textContent = s.cc.toFixed(2) + " / " + s.cd.toFixed(2);
+    document.getElementById("statRoi").textContent = roi.toFixed(2);
+    document.getElementById("statPostCost").textContent = s.pc.toFixed(2);
+    document.getElementById("statPostD0").textContent = s.pd.toFixed(2);
+    document.getElementById("statBreak").textContent = (0.4 * s.pc).toFixed(2);
+    document.getElementById("statContinue").textContent = fmt(cont);
+
+    var killBox = document.getElementById("killBox");
+    var killValue = document.getElementById("killValue");
+    var verdict = document.getElementById("verdict");
+    killValue.textContent = fmt(kill);
+    killBox.classList.remove("win", "lose");
+    if (kill > 0){
+      killBox.classList.add("win");
+      verdict.textContent = "关对了：继续投会亏 " + Math.abs(cont).toFixed(2) + " 元";
+    } else if (kill < 0){
+      killBox.classList.add("lose");
+      verdict.textContent = "错杀了：继续投还能赚 " + Math.abs(cont).toFixed(2) + " 元";
+    } else {
+      verdict.textContent = "中性：关不关都一样";
+    }
+
+    var hours = hourChart.querySelectorAll(".hour");
+    hours.forEach(function(el){
+      var h = Number(el.getAttribute("data-hour"));
+      el.classList.toggle("post", h > t);
+      el.classList.toggle("trigger", h === t);
+    });
+    var cells = decisionChart.querySelectorAll(".dcell");
+    cells.forEach(function(el){
+      var ct = Number(el.getAttribute("data-t"));
+      el.classList.toggle("active", ct === t);
+      var bar = el.querySelector(".dbar");
+      if (bar) bar.classList.toggle("hot", ct === t);
+    });
+    document.querySelectorAll(".preset").forEach(function(b){
+      b.classList.toggle("active", Number(b.getAttribute("data-t")) === t);
+    });
+  }
+
+  document.getElementById("triggerSlider").addEventListener("input", function(e){
+    setTrigger(Number(e.target.value));
+  });
+  document.querySelectorAll(".preset").forEach(function(b){
+    b.addEventListener("click", function(){ setTrigger(Number(b.getAttribute("data-t"))); });
+  });
+
+  var deltaData = [
+    { label: "消耗>20 且 ROI<0.3", v: 2947 },
+    { label: "消耗>20 且 ROI<0.4", v: 8078 },
+    { label: "消耗>20 且 ROI<0.5", v: 28582 },
+    { label: "消耗>20 且 ROI<0.6", v: 49826 }
+  ];
+  var dMax = 50000;
+  var deltaWrap = document.getElementById("deltaBars");
+  deltaData.forEach(function(d){
+    var row = document.createElement("div");
+    row.className = "hbar";
+    row.innerHTML = '<span class="lab">' + d.label + '</span>' +
+      '<span class="track"><span class="fill" style="width:' + (d.v / dMax * 100).toFixed(1) + '%"></span></span>' +
+      '<span class="val">+' + d.v.toLocaleString("en-US") + '</span>';
+    deltaWrap.appendChild(row);
+  });
+
+  var wrongQ = [6.9, 11.9, 15.5, 16.0, 16.6];
+  var goodQ = [9.5, 17.5, 21.7, 23.9, 27.8];
+  function renderQuintiles(el, values, suffix){
+    var max = Math.max.apply(null, values);
+    values.forEach(function(v, idx){
+      var col = document.createElement("div");
+      col.className = "qcol" + (suffix === "%" && values === goodQ ? " good" : "");
+      col.innerHTML = '<span class="qv">' + v.toFixed(1) + '</span>' +
+        '<div class="qbar" style="height:' + (v / max * 100).toFixed(1) + '%"></div>' +
+        '<span class="ql">Q' + (idx+1) + '</span>';
+      el.appendChild(col);
+    });
+  }
+  renderQuintiles(document.getElementById("wrongQuintiles"), wrongQ, "%");
+  renderQuintiles(document.getElementById("qualityQuintiles"), goodQ, "%");
+
+  setTrigger(7);
+})();
+</script>
+</body>
+</html>
